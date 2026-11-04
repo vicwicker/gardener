@@ -320,7 +320,10 @@ func seedReady(seed *gardencorev1beta1.Seed) bool {
 	return seed.Generation == seed.Status.ObservedGeneration && seed.DeletionTimestamp == nil &&
 		conditionGardenletReady != nil && conditionGardenletReady.Status == gardencorev1beta1.ConditionTrue &&
 		conditionSystemComponentsHealthy != nil && conditionSystemComponentsHealthy.Status == gardencorev1beta1.ConditionTrue &&
-		conditionObservabilityComponentsHealthy != nil && conditionObservabilityComponentsHealthy.Status == gardencorev1beta1.ConditionTrue &&
+		// TODO(vicwicker): Tolerate an absent ObservabilityComponentsHealthy condition until Gardener v1.159.0 is released.
+		// This gives time to the gardenlets to write the new condition. Then, switch to assuming that the condition is always
+		// present like GardenletReady or SystemComponentsHealthy.
+		(conditionObservabilityComponentsHealthy == nil || conditionObservabilityComponentsHealthy.Status == gardencorev1beta1.ConditionTrue) &&
 		(conditionBackupBucketsReady == nil || conditionBackupBucketsReady.Status == gardencorev1beta1.ConditionTrue)
 }
 

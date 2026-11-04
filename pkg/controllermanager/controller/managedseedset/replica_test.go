@@ -31,11 +31,11 @@ const (
 	replicaName = name + "-42"
 )
 
-type seedConditionsHealthy struct {
-	gardenletReady          bool
-	backupBucketsReady      bool
-	systemComponents        bool
-	observabilityComponents bool
+type seedConditionStatuses struct {
+	gardenletReady          gardencorev1beta1.ConditionStatus
+	backupBucketsReady      gardencorev1beta1.ConditionStatus
+	systemComponents        gardencorev1beta1.ConditionStatus
+	observabilityComponents gardencorev1beta1.ConditionStatus
 }
 
 var _ = Describe("Replica", func() {
@@ -158,31 +158,17 @@ var _ = Describe("Replica", func() {
 				},
 			}
 		}
-		seed = func(deletionTimestamp *metav1.Time, healthy seedConditionsHealthy) *gardencorev1beta1.Seed {
+		seed = func(deletionTimestamp *metav1.Time, statuses seedConditionStatuses) *gardencorev1beta1.Seed {
 			var conditions []gardencorev1beta1.Condition
-			if healthy.gardenletReady {
-				conditions = append(conditions, gardencorev1beta1.Condition{
-					Type:   gardencorev1beta1.GardenletReady,
-					Status: gardencorev1beta1.ConditionTrue,
-				})
-			}
-			if healthy.backupBucketsReady {
-				conditions = append(conditions, gardencorev1beta1.Condition{
-					Type:   gardencorev1beta1.SeedBackupBucketsReady,
-					Status: gardencorev1beta1.ConditionTrue,
-				})
-			}
-			if healthy.systemComponents {
-				conditions = append(conditions, gardencorev1beta1.Condition{
-					Type:   gardencorev1beta1.SeedSystemComponentsHealthy,
-					Status: gardencorev1beta1.ConditionTrue,
-				})
-			}
-			if healthy.observabilityComponents {
-				conditions = append(conditions, gardencorev1beta1.Condition{
-					Type:   gardencorev1beta1.SeedObservabilityComponentsHealthy,
-					Status: gardencorev1beta1.ConditionTrue,
-				})
+			for conditionType, status := range map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{
+				gardencorev1beta1.GardenletReady:                     statuses.gardenletReady,
+				gardencorev1beta1.SeedBackupBucketsReady:             statuses.backupBucketsReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy:        statuses.systemComponents,
+				gardencorev1beta1.SeedObservabilityComponentsHealthy: statuses.observabilityComponents,
+			} {
+				if status != "" {
+					conditions = append(conditions, gardencorev1beta1.Condition{Type: conditionType, Status: status})
+				}
 			}
 			return &gardencorev1beta1.Seed{
 				ObjectMeta: metav1.ObjectMeta{
@@ -262,13 +248,17 @@ var _ = Describe("Replica", func() {
 				managedSeed(nil, true, false), seed, false)
 			Expect(replica.IsSeedReady()).To(Equal(seedReady))
 		},
-		Entry("should return false when no condition is true", seed(nil, seedConditionsHealthy{}), false),
-		Entry("should return false when observability components are not healthy", seed(nil, seedConditionsHealthy{gardenletReady: true, systemComponents: true}), false),
-		Entry("should return false when observability components are not healthy and backup buckets are ready", seed(nil, seedConditionsHealthy{gardenletReady: true, backupBucketsReady: true, systemComponents: true}), false),
-		Entry("should return false when system components are not healthy", seed(nil, seedConditionsHealthy{gardenletReady: true, backupBucketsReady: true, observabilityComponents: true}), false),
-		Entry("should return true when all conditions are true and backup buckets are not present", seed(nil, seedConditionsHealthy{gardenletReady: true, systemComponents: true, observabilityComponents: true}), true),
-		Entry("should return true when all conditions are true", seed(nil, seedConditionsHealthy{gardenletReady: true, backupBucketsReady: true, systemComponents: true, observabilityComponents: true}), true),
-		Entry("should return false when the seed is being deleted", seed(&now, seedConditionsHealthy{gardenletReady: true, backupBucketsReady: true, systemComponents: true, observabilityComponents: true}), false),
+		Entry("should return false when no condition is present", seed(nil, seedConditionStatuses{}), false),
+		Entry("should return true when all conditions are true", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), true),
+		Entry("should return false when the seed is being deleted", seed(&now, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return false when the gardenlet is not ready", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionFalse, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return false when the gardenlet ready condition is not present", seed(nil, seedConditionStatuses{backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return false when the backup buckets are not ready", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionFalse, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return true when the backup buckets condition is not present", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), true),
+		Entry("should return false when the system components are not healthy", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionFalse, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return false when the system components condition is not present", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionTrue}), false),
+		Entry("should return false when the observability components are not healthy", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue, observabilityComponents: gardencorev1beta1.ConditionFalse}), false),
+		Entry("should return true when the observability components condition is not present", seed(nil, seedConditionStatuses{gardenletReady: gardencorev1beta1.ConditionTrue, backupBucketsReady: gardencorev1beta1.ConditionTrue, systemComponents: gardencorev1beta1.ConditionTrue}), true),
 	)
 
 	DescribeTable("#GetShootHealthStatus",
