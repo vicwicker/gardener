@@ -20,16 +20,27 @@ var (
 	}
 )
 
-// CheckSeed checks if the Seed is up-to-date and if its conditions report healthy.
+// CheckSeed checks if the Seed is up-to-date and if all of its health conditions are True. The BackupBucketsReady
+// condition is only required if the Seed has a backup configured.
 func CheckSeed(seed *gardencorev1beta1.Seed, identity *gardencorev1beta1.Gardener) error {
 	if err := CheckSeedIsUpToDate(seed, identity); err != nil {
 		return err
 	}
 
-	conditionTypes := make([]gardencorev1beta1.ConditionType, len(trueSeedConditionTypes), len(trueSeedConditionTypes)+1)
-	copy(conditionTypes, trueSeedConditionTypes)
-	conditionTypes = append(conditionTypes, gardencorev1beta1.SeedObservabilityComponentsHealthy)
-	return checkSeedConditions(seed, conditionTypes)
+	return checkSeedConditions(seed, seedConditionTypesExpectedTrue(seed))
+}
+
+func seedConditionTypesExpectedTrue(seed *gardencorev1beta1.Seed) []gardencorev1beta1.ConditionType {
+	conditionTypes := []gardencorev1beta1.ConditionType{
+		gardencorev1beta1.GardenletReady,
+		gardencorev1beta1.SeedExtensionsReady,
+		gardencorev1beta1.SeedSystemComponentsHealthy,
+		gardencorev1beta1.SeedObservabilityComponentsHealthy,
+	}
+	if seed.Spec.Backup != nil {
+		conditionTypes = append(conditionTypes, gardencorev1beta1.SeedBackupBucketsReady)
+	}
+	return conditionTypes
 }
 
 // CheckSeedIsUpToDate checks if the Seed's observed Gardener version and generation are up-to-date compared to the provided identity.
@@ -79,8 +90,7 @@ func CheckSeedForMigration(seed *gardencorev1beta1.Seed, identity *gardencorev1b
 	return checkSeedConditions(seed, trueSeedConditionTypes)
 }
 
-// checkSeedConditions checks if the .status.observedGeneration field is not outdated and if the Seed's extensions have been
-// successfully bootstrapped.
+// checkSeedConditions checks if all given condition types are present in the Seed status and set to True.
 func checkSeedConditions(seed *gardencorev1beta1.Seed, conditionTypes []gardencorev1beta1.ConditionType) error {
 	for _, conditionType := range conditionTypes {
 		condition := v1beta1helper.GetCondition(seed.Status.Conditions, conditionType)

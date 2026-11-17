@@ -16,88 +16,113 @@ import (
 
 var _ = Describe("Seed", func() {
 	Describe("CheckSeed", func() {
+		var (
+			conditions = func(overrides map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus, conditionTypes ...gardencorev1beta1.ConditionType) []gardencorev1beta1.Condition {
+				var out []gardencorev1beta1.Condition
+				for _, conditionType := range conditionTypes {
+					status := gardencorev1beta1.ConditionTrue
+					if override, ok := overrides[conditionType]; ok {
+						status = override
+					}
+					out = append(out, gardencorev1beta1.Condition{Type: conditionType, Status: status})
+				}
+				return out
+			}
+
+			allConditionTypes = []gardencorev1beta1.ConditionType{
+				gardencorev1beta1.GardenletReady,
+				gardencorev1beta1.SeedExtensionsReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy,
+				gardencorev1beta1.SeedObservabilityComponentsHealthy,
+				gardencorev1beta1.SeedBackupBucketsReady,
+			}
+
+			seedWithBackup = func(conditions []gardencorev1beta1.Condition) *gardencorev1beta1.Seed {
+				return &gardencorev1beta1.Seed{
+					Spec:   gardencorev1beta1.SeedSpec{Backup: &gardencorev1beta1.Backup{}},
+					Status: gardencorev1beta1.SeedStatus{Gardener: &gardencorev1beta1.Gardener{}, Conditions: conditions},
+				}
+			}
+
+			seedWithoutBackup = func(conditions []gardencorev1beta1.Condition) *gardencorev1beta1.Seed {
+				return &gardencorev1beta1.Seed{
+					Status: gardencorev1beta1.SeedStatus{Gardener: &gardencorev1beta1.Gardener{}, Conditions: conditions},
+				}
+			}
+		)
+
 		DescribeTable("seeds",
 			func(seed *gardencorev1beta1.Seed, identity *gardencorev1beta1.Gardener, matcher types.GomegaMatcher) {
 				Expect(health.CheckSeed(seed, identity)).To(matcher)
 			},
-			Entry("healthy", &gardencorev1beta1.Seed{
-				Status: gardencorev1beta1.SeedStatus{
-					Gardener: &gardencorev1beta1.Gardener{},
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
-				},
-			}, &gardencorev1beta1.Gardener{}, Succeed()),
+			Entry("healthy", seedWithBackup(conditions(nil, allConditionTypes...)), &gardencorev1beta1.Gardener{}, Succeed()),
 			Entry("healthy with non-default identity", &gardencorev1beta1.Seed{
+				Spec: gardencorev1beta1.SeedSpec{Backup: &gardencorev1beta1.Backup{}},
 				Status: gardencorev1beta1.SeedStatus{
-					Gardener: &gardencorev1beta1.Gardener{ID: "thegardener"},
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
+					Gardener:   &gardencorev1beta1.Gardener{ID: "thegardener"},
+					Conditions: conditions(nil, allConditionTypes...),
 				},
 			}, &gardencorev1beta1.Gardener{ID: "thegardener"}, Succeed()),
-			Entry("unhealthy available condition (gardenlet ready)", &gardencorev1beta1.Seed{
-				Status: gardencorev1beta1.SeedStatus{
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionFalse},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
-				},
-			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
-			Entry("unhealthy available condition (seed system components healthy)", &gardencorev1beta1.Seed{
-				Status: gardencorev1beta1.SeedStatus{
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionFalse},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
-				},
-			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
-			Entry("unhealthy available condition (seed observability components healthy)", &gardencorev1beta1.Seed{
-				Status: gardencorev1beta1.SeedStatus{
-					Gardener: &gardencorev1beta1.Gardener{},
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionFalse},
-					},
-				},
-			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
-			Entry("unhealthy due to missing observability components condition", &gardencorev1beta1.Seed{
-				Status: gardencorev1beta1.SeedStatus{
-					Gardener: &gardencorev1beta1.Gardener{},
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
-				},
-			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("healthy without backup and without backup buckets condition", seedWithoutBackup(conditions(nil,
+				gardencorev1beta1.GardenletReady,
+				gardencorev1beta1.SeedExtensionsReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy,
+				gardencorev1beta1.SeedObservabilityComponentsHealthy,
+			)), &gardencorev1beta1.Gardener{}, Succeed()),
+			Entry("healthy without backup and unknown backup buckets condition", seedWithoutBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.SeedBackupBucketsReady: gardencorev1beta1.ConditionUnknown},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, Succeed()),
+			Entry("healthy with emergency stop condition unrelated to health", seedWithBackup(append(conditions(nil, allConditionTypes...),
+				gardencorev1beta1.Condition{Type: gardencorev1beta1.SeedEmergencyStopShootReconciliations, Status: gardencorev1beta1.ConditionFalse},
+			)), &gardencorev1beta1.Gardener{}, Succeed()),
+			Entry("unhealthy gardenlet ready condition", seedWithBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.GardenletReady: gardencorev1beta1.ConditionFalse},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy extensions ready condition", seedWithBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.SeedExtensionsReady: gardencorev1beta1.ConditionFalse},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy system components condition", seedWithBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.SeedSystemComponentsHealthy: gardencorev1beta1.ConditionFalse},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy observability components condition", seedWithBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.SeedObservabilityComponentsHealthy: gardencorev1beta1.ConditionFalse},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy backup buckets condition with backup", seedWithBackup(conditions(
+				map[gardencorev1beta1.ConditionType]gardencorev1beta1.ConditionStatus{gardencorev1beta1.SeedBackupBucketsReady: gardencorev1beta1.ConditionFalse},
+				allConditionTypes...,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy due to missing backup buckets condition with backup", seedWithBackup(conditions(nil,
+				gardencorev1beta1.GardenletReady,
+				gardencorev1beta1.SeedExtensionsReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy,
+				gardencorev1beta1.SeedObservabilityComponentsHealthy,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy due to missing extensions ready condition", seedWithoutBackup(conditions(nil,
+				gardencorev1beta1.GardenletReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy,
+				gardencorev1beta1.SeedObservabilityComponentsHealthy,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
+			Entry("unhealthy due to missing observability components condition", seedWithoutBackup(conditions(nil,
+				gardencorev1beta1.GardenletReady,
+				gardencorev1beta1.SeedExtensionsReady,
+				gardencorev1beta1.SeedSystemComponentsHealthy,
+			)), &gardencorev1beta1.Gardener{}, HaveOccurred()),
 			Entry("unhealthy due to missing all conditions", &gardencorev1beta1.Seed{}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
 			Entry("unhealthy due to non-matching identity", &gardencorev1beta1.Seed{
 				Status: gardencorev1beta1.SeedStatus{
-					Gardener: &gardencorev1beta1.Gardener{ID: "thegardener"},
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
+					Gardener:   &gardencorev1beta1.Gardener{ID: "thegardener"},
+					Conditions: conditions(nil, allConditionTypes...),
 				},
 			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
 			Entry("not observed at latest generation", &gardencorev1beta1.Seed{
-				ObjectMeta: metav1.ObjectMeta{
-					Generation: 1,
-				},
+				ObjectMeta: metav1.ObjectMeta{Generation: 1},
 				Status: gardencorev1beta1.SeedStatus{
-					Conditions: []gardencorev1beta1.Condition{
-						{Type: gardencorev1beta1.GardenletReady, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedSystemComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-						{Type: gardencorev1beta1.SeedObservabilityComponentsHealthy, Status: gardencorev1beta1.ConditionTrue},
-					},
+					Conditions: conditions(nil, allConditionTypes...),
 				},
 			}, &gardencorev1beta1.Gardener{}, HaveOccurred()),
 		)
