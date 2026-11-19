@@ -261,6 +261,22 @@ func SetDefaults_SeedCareControllerConfiguration(obj *SeedCareControllerConfigur
 		v := metav1.Duration{Duration: 30 * time.Second}
 		obj.SyncPeriod = &v
 	}
+
+	if !hasConditionThreshold(obj.ConditionThresholds, string(gardencorev1beta1.SeedObservabilityComponentsHealthy)) {
+		obj.ConditionThresholds = append(obj.ConditionThresholds, ConditionThreshold{
+			Type:     string(gardencorev1beta1.SeedObservabilityComponentsHealthy),
+			Duration: metav1.Duration{Duration: time.Minute},
+		})
+	}
+}
+
+func hasConditionThreshold(thresholds []ConditionThreshold, conditionType string) bool {
+	for _, threshold := range thresholds {
+		if threshold.Type == conditionType {
+			return true
+		}
+	}
+	return false
 }
 
 // SetDefaults_ShootControllerConfiguration sets defaults for the shoot controller.

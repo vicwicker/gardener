@@ -408,6 +408,7 @@ If at least one `ManagedResource` is unhealthy and there is threshold configurat
 
 The condition thresholds can be used to prevent reporting issues too early just because there is a rollout or a short disruption.
 Only if the unhealthiness persists for at least the configured threshold duration, then the issues will be reported (by setting the status to `False`).
+If no threshold is configured for the `ObservabilityComponentsHealthy` condition, the gardenlet defaults it to `1m`.
 
 In order to compute the condition statuses, this reconciler considers `ManagedResource`s (in the `garden` and `istio-system` namespace) and their status, see [this document](resource-manager.md#conditions) for more information.
 The following table explains which `ManagedResource`s are considered for which condition type:

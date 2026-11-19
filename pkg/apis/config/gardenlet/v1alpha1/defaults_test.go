@@ -359,6 +359,37 @@ var _ = Describe("Defaults", func() {
 			SetObjectDefaults_GardenletConfiguration(obj)
 
 			Expect(obj.Controllers.SeedCare.SyncPeriod).To(PointTo(Equal(metav1.Duration{Duration: 30 * time.Second})))
+			Expect(obj.Controllers.SeedCare.ConditionThresholds).To(ConsistOf(ConditionThreshold{
+				Type:     "ObservabilityComponentsHealthy",
+				Duration: metav1.Duration{Duration: time.Minute},
+			}))
+		})
+
+		It("should add the observability threshold next to other configured thresholds", func() {
+			obj.Controllers = &GardenletControllerConfiguration{
+				SeedCare: &SeedCareControllerConfiguration{ConditionThresholds: []ConditionThreshold{
+					{Type: "SeedSystemComponentsHealthy", Duration: metav1.Duration{Duration: 2 * time.Minute}},
+				}},
+			}
+			SetObjectDefaults_GardenletConfiguration(obj)
+
+			Expect(obj.Controllers.SeedCare.ConditionThresholds).To(ConsistOf(
+				ConditionThreshold{Type: "SeedSystemComponentsHealthy", Duration: metav1.Duration{Duration: 2 * time.Minute}},
+				ConditionThreshold{Type: "ObservabilityComponentsHealthy", Duration: metav1.Duration{Duration: time.Minute}},
+			))
+		})
+
+		It("should not overwrite an already configured observability threshold", func() {
+			obj.Controllers = &GardenletControllerConfiguration{
+				SeedCare: &SeedCareControllerConfiguration{ConditionThresholds: []ConditionThreshold{
+					{Type: "ObservabilityComponentsHealthy", Duration: metav1.Duration{Duration: 5 * time.Minute}},
+				}},
+			}
+			SetObjectDefaults_GardenletConfiguration(obj)
+
+			Expect(obj.Controllers.SeedCare.ConditionThresholds).To(ConsistOf(
+				ConditionThreshold{Type: "ObservabilityComponentsHealthy", Duration: metav1.Duration{Duration: 5 * time.Minute}},
+			))
 		})
 
 		It("should not overwrite already set values for the seed care controller configuration", func() {
