@@ -155,7 +155,8 @@ These checks are performed by the Gardenlet and maintained in the [Shoot Care Re
 For the `Seed` object, health checks for `ManagedResource`s are performed by the [Seed Care Reconciler](../concepts/gardenlet.md#care-reconciler-1).
 The Gardenlet retrieves all `ManagedResource`s from both the `garden` namespace and the `istio-system` namespace of the seed cluster, then aggregates their status into the `Seed` conditions according to the following rule:
 
-- Health checks of `ManagedResource` with `.spec.class!=nil` are aggregated to the `SeedSystemComponentsHealthy` condition
+- Health checks of `ManagedResource` with `.spec.class!=nil` and the `care.gardener.cloud/condition-type: ObservabilityComponentsHealthy` label are aggregated to the `ObservabilityComponentsHealthy` condition
+- Health checks of all other `ManagedResource` with `.spec.class!=nil` are aggregated to the `SeedSystemComponentsHealthy` condition
 
 ### Garden Managed Resources
 
