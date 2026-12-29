@@ -19,6 +19,7 @@ import (
 	testclock "k8s.io/utils/clock/testing"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	gardencorev1beta1 "github.com/gardener/gardener/pkg/apis/core/v1beta1"
 	v1beta1constants "github.com/gardener/gardener/pkg/apis/core/v1beta1/constants"
@@ -104,6 +105,40 @@ var _ = Describe("Seed health", func() {
 				Expect(updatedConditions).To(ConsistOf(
 					healthySystemComponentsCondition(),
 					healthyObservabilityComponentsCondition()))
+			})
+		})
+
+		Context("When listing Prometheuses fails", func() {
+			BeforeEach(func() {
+				c = fakeclient.NewClientBuilder().WithScheme(kubernetes.SeedScheme).WithInterceptorFuncs(interceptor.Funcs{
+					List: func(ctx context.Context, client client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+						if _, ok := list.(*monitoringv1.PrometheusList); ok {
+							return errors.New("fake list error")
+						}
+						return client.List(ctx, list, opts...)
+					},
+				}).Build()
+
+				Expect(c.Create(ctx, healthyManagedResource(managedResourceName, ""))).To(Succeed())
+			})
+
+			It("should still evaluate SeedSystemComponentsHealthy and only fail SeedObservabilityComponentsHealthy", func() {
+				healthCheck := NewHealth(seed, c, fakeClock, nil, checker.NewHealthChecker(log, c, fakeClock))
+				conditions := NewSeedConditions(fakeClock, gardencorev1beta1.SeedStatus{
+					Conditions: []gardencorev1beta1.Condition{
+						seedSystemComponentsHealthyCondition,
+						seedObservabilityComponentsHealthyCondition,
+					},
+				})
+
+				updatedConditions := healthCheck.Check(ctx, conditions)
+				Expect(updatedConditions).To(ConsistOf(
+					healthySystemComponentsCondition(),
+					And(
+						OfType(gardencorev1beta1.SeedObservabilityComponentsHealthy),
+						WithStatus(gardencorev1beta1.ConditionUnknown),
+						WithMessageSubstrings("fake list error"),
+					)))
 			})
 		})
 

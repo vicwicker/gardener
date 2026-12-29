@@ -61,14 +61,15 @@ func (h *health) Check(
 		return conditions.ConvertToSlice()
 	}
 
+	conditions.systemComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.systemComponentsHealthy, h.checkSystemComponents(conditions.systemComponentsHealthy, managedResources), nil)
+
 	prometheuses, err := h.listPrometheuses(ctx)
 	if err != nil {
 		conditions.observabilityComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.observabilityComponentsHealthy, nil, err)
-		return conditions.ConvertToSlice()
+	} else {
+		conditions.observabilityComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.observabilityComponentsHealthy, h.checkObservabilityComponents(ctx, conditions.observabilityComponentsHealthy, managedResources, prometheuses), nil)
 	}
 
-	conditions.systemComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.systemComponentsHealthy, h.checkSystemComponents(conditions.systemComponentsHealthy, managedResources), nil)
-	conditions.observabilityComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.observabilityComponentsHealthy, h.checkObservabilityComponents(ctx, conditions.observabilityComponentsHealthy, managedResources, prometheuses), nil)
 	conditions.emergencyStopShootReconciliations = v1beta1helper.NewConditionOrError(h.clock, conditions.emergencyStopShootReconciliations, h.checkEmergencyStopShootReconciliations(conditions.emergencyStopShootReconciliations), nil)
 	return conditions.ConvertToSlice()
 }
