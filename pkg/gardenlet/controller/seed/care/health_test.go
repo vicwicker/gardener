@@ -142,6 +142,47 @@ var _ = Describe("Seed health", func() {
 			})
 		})
 
+		Context("When listing ManagedResources fails", func() {
+			BeforeEach(func() {
+				c = fakeclient.NewClientBuilder().WithScheme(kubernetes.SeedScheme).WithInterceptorFuncs(interceptor.Funcs{
+					List: func(ctx context.Context, client client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+						if _, ok := list.(*resourcesv1alpha1.ManagedResourceList); ok {
+							return errors.New("fake list error")
+						}
+						return client.List(ctx, list, opts...)
+					},
+				}).Build()
+			})
+
+			It("should still set EmergencyStopShootReconciliations when the annotation is set", func() {
+				seed.Annotations = map[string]string{v1beta1constants.AnnotationEmergencyStopShootReconciliations: "true"}
+
+				healthCheck := NewHealth(seed, c, fakeClock, nil, checker.NewHealthChecker(log, c, fakeClock))
+				conditions := NewSeedConditions(fakeClock, gardencorev1beta1.SeedStatus{
+					Conditions: []gardencorev1beta1.Condition{
+						seedSystemComponentsHealthyCondition,
+					},
+				})
+
+				Expect(healthCheck.Check(ctx, conditions)).To(ContainElement(And(
+					OfType(gardencorev1beta1.SeedEmergencyStopShootReconciliations),
+					WithStatus(gardencorev1beta1.ConditionTrue),
+				)))
+			})
+
+			It("should still remove EmergencyStopShootReconciliations when the annotation is removed", func() {
+				healthCheck := NewHealth(seed, c, fakeClock, nil, checker.NewHealthChecker(log, c, fakeClock))
+				conditions := NewSeedConditions(fakeClock, gardencorev1beta1.SeedStatus{
+					Conditions: []gardencorev1beta1.Condition{
+						seedSystemComponentsHealthyCondition,
+						{Type: gardencorev1beta1.SeedEmergencyStopShootReconciliations, Status: gardencorev1beta1.ConditionTrue},
+					},
+				})
+
+				Expect(healthCheck.Check(ctx, conditions)).NotTo(ContainElement(OfType(gardencorev1beta1.SeedEmergencyStopShootReconciliations)))
+			})
+		})
+
 		Context("When there are Prometheus in the seed", func() {
 			var (
 				prometheus *monitoringv1.Prometheus

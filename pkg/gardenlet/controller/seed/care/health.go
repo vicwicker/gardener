@@ -54,6 +54,8 @@ func (h *health) Check(
 	ctx context.Context,
 	conditions SeedConditions,
 ) []gardencorev1beta1.Condition {
+	conditions.emergencyStopShootReconciliations = v1beta1helper.NewConditionOrError(h.clock, conditions.emergencyStopShootReconciliations, h.checkEmergencyStopShootReconciliations(conditions.emergencyStopShootReconciliations), nil)
+
 	managedResources, err := h.listManagedResources(ctx)
 	if err != nil {
 		conditions.systemComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.systemComponentsHealthy, nil, err)
@@ -70,7 +72,6 @@ func (h *health) Check(
 		conditions.observabilityComponentsHealthy = v1beta1helper.NewConditionOrError(h.clock, conditions.observabilityComponentsHealthy, h.checkObservabilityComponents(ctx, conditions.observabilityComponentsHealthy, managedResources, prometheuses), nil)
 	}
 
-	conditions.emergencyStopShootReconciliations = v1beta1helper.NewConditionOrError(h.clock, conditions.emergencyStopShootReconciliations, h.checkEmergencyStopShootReconciliations(conditions.emergencyStopShootReconciliations), nil)
 	return conditions.ConvertToSlice()
 }
 
